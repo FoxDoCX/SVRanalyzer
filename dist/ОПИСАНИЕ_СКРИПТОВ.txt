@@ -1,0 +1,314 @@
+SVRanalyzer / ServerCleanup — описание скриптов и нюансы
+=======================================================
+
+Где что лежит
+-------------
+Приложение:     dist\SVRanalyzer.exe
+Скрипты:        ServerCleanup\  (и рядом с EXE после запуска — папка Scripts\)
+Логи:           C:\ProgramData\ServerCleanup\Logs\
+Отчёты:         C:\ProgramData\ServerCleanup\Reports\
+
+Требования
+----------
+- Windows Server 2016/2019/2022 (или клиентская Windows для AppX-скрипта)
+- Запуск от имени администратора
+- Windows PowerShell 5.1
+- На терминальном сервере могут быть активные пользователи, 1С, SQL, IIS, браузеры, печать
+
+Как пользоваться через программу (рекомендуется)
+------------------------------------------------
+1. Запустите SVRanalyzer.exe от администратора.
+2. Оставьте включённым «Только проверка (WhatIf)» для первого прогона.
+3. Нажмите «Безопасный набор» или отметьте нужные операции вручную.
+4. Нажмите «Запустить» и смотрите журнал справа.
+5. Если всё ок — снимите WhatIf и запустите снова.
+
+Кнопки аварийной остановки:
+- «Стоп задачи» — прерывает текущую операцию (PowerShell-процесс).
+- «АВАРИЙНЫЙ ВЫХОД» — убивает связанные процессы очистки и закрывает программу.
+
+Как пользоваться скриптами вручную
+----------------------------------
+Из папки ServerCleanup (или Scripts рядом с EXE):
+
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ИМЯ_СКРИПТА.ps1 -WhatIf
+
+Почти у всех скриптов есть -WhatIf (предпросмотр без удаления).
+
+Общий оркестратор:
+
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-ServerCleanup.ps1 -AllSafe -WhatIf
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-ServerCleanup.ps1 -AllSafe
+
+Коды завершения
+---------------
+0 — успех
+1 — завершено с частичными ошибками (часть файлов не удалилась)
+2 — критическая ошибка
+3 — недостаточно прав
+4 — неподдерживаемая ОС (например AppX на Server)
+5 — отменено (активные пользователи / нет подтверждения / стоп)
+6 — ожидается перезагрузка (очистка WU отменена)
+7 — уже запущен другой экземпляр того же скрипта
+
+================================================================================
+СПИСОК СКРИПТОВ
+================================================================================
+
+1) audit_server_disk.ps1 — АУДИТ ДИСКА
+Что делает:
+  Только читает систему и пишет отчёт. НИЧЕГО не удаляет.
+  Диски, типовые каталоги, профили пользователей, признаки перезагрузки,
+  теневые копии (vssadmin), опционально анализ WinSxS (DISM),
+  опционально поиск крупнейших файлов.
+
+Параметры:
+  -Drive              диски (по умолчанию системный)
+  -TopFiles           сколько крупных файлов искать (по умолчанию 30)
+  -SkipLargestFiles   не искать крупнейшие файлы (быстрее, безопаснее для нагрузки)
+  -SkipWinSxSAnalysis не запускать DISM AnalyzeComponentStore
+  -MaxScanMinutes     лимит времени скана (по умолчанию 30)
+  -ExcludePath        исключить каталоги (1С, SQL, антивирус, бэкапы и т.п.)
+
+Отчёты:
+  C:\ProgramData\ServerCleanup\Reports\Server_Disk_Audit_*.txt
+  C:\ProgramData\ServerCleanup\Reports\Server_Disk_Audit_*.json
+
+Нюансы:
+  - Полный поиск крупнейших файлов сильно нагружает диск.
+  - На серверах с терабайтами данных используйте -SkipLargestFiles.
+  - В GUI по умолчанию запускается в лёгком режиме (без largest/WinSxS).
+
+
+2) clear_windows_update_cache.ps1 — КЭШ WINDOWS UPDATE
+Что делает:
+  Останавливает wuauserv и BITS (если работали), очищает содержимое
+  C:\Windows\SoftwareDistribution\Download, затем возвращает службы
+  в исходное состояние.
+
+Параметры:
+  -ServiceTimeoutSeconds
+  -WhatIf
+
+Нюансы:
+  - Не трогает DataStore и сам каталог Download (только содержимое).
+  - Если сервер ждёт перезагрузку после обновлений — exit 6, удаления нет.
+  - Не запускайте во время активной установки обновлений.
+
+
+3) clear_windows_logs.ps1 — СТАРЫЕ ЖУРНАЛЫ WINDOWS
+Что делает:
+  Удаляет старые файлы логов (CBS/DISM/MoSetup/Panther и др.)
+  старше указанного числа дней.
+
+Параметры:
+  -Days                 по умолчанию 30
+  -IncludeCrashDumps    включить Minidump (по умолчанию ВЫКЛ)
+  -IncludeWerReports    включить WER (по умолчанию ВЫКЛ)
+  -Extensions           .log .cab .etl .tmp .old
+  -WhatIf
+
+Нюансы:
+  - Активные CBS.log / DISM.log / setupact.log / setuperr.log не удаляются.
+  - Event Log через wevtutil НЕ чистится.
+  - Дампы и WER — только по явному запросу (могут быть нужны для диагностики).
+
+
+4) clear_iis_logs.ps1 — ЖУРНАЛЫ IIS И HTTPERR
+Что делает:
+  Удаляет старые файлы из:
+    C:\inetpub\logs\LogFiles
+    C:\Windows\System32\LogFiles\HTTPERR
+  плюс дополнительные пути через -AdditionalLogPath.
+
+Параметры:
+  -Days
+  -AdditionalLogPath
+  -Extensions           .log .old .zip .gz
+  -WhatIf
+
+Нюансы:
+  - IIS не останавливается.
+  - Если IIS не установлен — скрипт корректно пропускает отсутствующие папки.
+  - Занятые текущие логи могут не удалиться — это нормально.
+
+
+5) clear_print_spooler.ps1 — ОЧЕРЕДЬ ПЕЧАТИ (ОПАСНО)
+Что делает:
+  Останавливает Spooler (если работал), чистит
+  C:\Windows\System32\spool\PRINTERS, восстанавливает исходное
+  состояние службы.
+
+Параметры:
+  -Force                  обязателен в неинтерактивном режиме / Планировщике
+  -ServiceTimeoutSeconds
+  -WhatIf
+
+Нюансы:
+  - Удалит ВСЕ текущие задания печати у всех пользователей.
+  - Без -Force в фоновом режиме ничего не сделает (exit 5).
+  - Если Spooler изначально был остановлен — так и останется остановленным.
+  - В GUI эта операция не входит в «безопасный набор».
+
+
+6) clear_windows_temp_all_user_os.ps1 — ВРЕМЕННЫЕ ФАЙЛЫ
+Что делает:
+  Чистит C:\Windows\Temp и AppData\Local\Temp пользователей.
+  По умолчанию только объекты старше 7 дней.
+  Профили активных пользователей пропускаются.
+
+Параметры:
+  -OlderThanDays          по умолчанию 7 (0 = без ограничения по возрасту)
+  -IncludeActiveUsers     чистить и активных (осторожно)
+  -IncludeWindowsTemp     по умолчанию включено
+  -IncludeUserTemp        по умолчанию включено
+  -ExcludePath / -ExcludeName
+  -WhatIf
+
+Нюансы:
+  - Занятые системой файлы останутся — это нормально.
+  - Не удаляет сам каталог Temp, только содержимое.
+  - Не ходит по junction/reparse points.
+  - Каталог логов ServerCleanup исключается.
+
+
+7) clear_cache_chrome.ps1 — КЭШ GOOGLE CHROME
+Что делает:
+  Чистит только кэш-папки профилей Chrome у пользователей.
+  Не трогает пароли, закладки, историю, cookies, расширения.
+
+Параметры:
+  -ForceCloseBrowsers     принудительно закрыть Chrome (по умолчанию ВЫКЛ)
+  -SkipActiveSessions
+  -UserName               ограничить список пользователей
+  -OlderThanDays
+  -IncludeSystemProfile
+  -WhatIf
+
+Нюансы:
+  - На RDS по умолчанию НЕ закрывает браузеры: занятые профили пропускаются.
+  - -ForceCloseBrowsers закроет Chrome у всех найденных сессий — используйте редко.
+  - Чистится только whitelist: Cache, Code Cache, GPUCache, DawnCache,
+    ShaderCache, Media Cache, Service Worker\CacheStorage и т.п.
+
+
+8) clear_cache_edge.ps1 — КЭШ MICROSOFT EDGE
+Аналогично Chrome, для Edge (процесс msedge).
+Те же параметры и те же предосторожности на терминальном сервере.
+
+
+9) clear_cache_firefox.ps1 — КЭШ MOZILLA FIREFOX
+Что делает:
+  Чистит только локальный кэш:
+    cache2, startupCache, shader-cache, jumpListCache, thumbnails
+  Roaming-профиль (пароли, закладки, расширения) не трогается.
+
+Нюансы:
+  - При наличии profiles.ini сверяет имена профилей.
+  - places.sqlite / cookies.sqlite / logins.json / key4.db не удаляются.
+
+
+10) clear_cache_yandex.ps1 — КЭШ ЯНДЕКС БРАУЗЕРА
+Аналогично Chromium-браузерам.
+
+Важный нюанс:
+  НЕ удаляется весь каталог «Service Worker».
+  Очищается только «Service Worker\CacheStorage».
+  Каталоги кэша не сносятся целиком с пересозданием — чистится содержимое
+  (сохраняются ACL).
+
+
+11) remove_optional_windows_apps.ps1 — УДАЛЕНИЕ APPX (ТОЛЬКО WIN10/11)
+Что делает:
+  Удаляет необязательные встроенные Appx-приложения.
+  Без -Apply — только предпросмотр.
+  На Windows Server завершится с кодом 4.
+
+Параметры:
+  -Apply
+  -KeepPackage / -RemovePackage
+  -WhatIf
+
+Нюансы:
+  - НЕ для Windows Server.
+  - Сохраняются Store, Security, Terminal, Calculator, Photos, Camera и др.
+  - После реального удаления желательна перезагрузка.
+  - В GUI перед Apply будет отдельный вопрос.
+
+
+12) Invoke-ServerCleanup.ps1 — ОРКЕСТРАТОР
+Что делает:
+  Запускает выбранные операции по очереди, собирает сводный отчёт.
+
+Параметры:
+  -RunAudit
+  -ClearWindowsUpdate
+  -ClearWindowsLogs
+  -ClearIisLogs
+  -ClearPrintQueue
+  -ClearWindowsTemp
+  -ClearChrome / -ClearEdge / -ClearFirefox / -ClearYandex
+  -AllSafe
+  -WhatIf
+
+Что делает -AllSafe:
+  Аудит (лёгкий) + WU + логи Windows + IIS + Temp + кэши браузеров
+  без ForceClose и без skip только активных через опасные режимы.
+
+Что -AllSafe НЕ делает:
+  - не закрывает браузеры
+  - не чистит очередь печати
+  - не удаляет crash dumps
+  - не удаляет AppX
+  - не делает тяжёлый поиск крупнейших файлов
+
+
+13) ServerCleanup.Common.psm1 — ОБЩИЙ МОДУЛЬ
+Не запускается отдельно. Подключается остальными скриптами:
+логирование, размеры, Mutex, WhatIf-хелперы, профили, reboot-check,
+восстановление служб, очистка содержимого каталогов.
+
+
+================================================================================
+ТИПОВЫЕ СЦЕНАРИИ
+================================================================================
+
+Ежедневная безопасная очистка (Планировщик заданий):
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\ServerCleanup\Invoke-ServerCleanup.ps1" -AllSafe
+  Запускать с наивысшими правами.
+
+Перед очисткой на проблемном сервере:
+  1) audit_server_disk.ps1 -SkipLargestFiles
+  2) Invoke-ServerCleanup.ps1 -AllSafe -WhatIf
+  3) Invoke-ServerCleanup.ps1 -AllSafe
+
+Освободить место «по-быстрому» без риска для пользователей:
+  Temp + Windows Update cache + IIS logs + browser caches без ForceClose.
+
+================================================================================
+ВАЖНЫЕ ПРЕДУПРЕЖДЕНИЯ
+================================================================================
+1. На терминальном сервере не включайте ForceCloseBrowsers без крайней нужды.
+2. Очередь печати — это потеря текущих заданий у всех.
+3. Crash dumps / WER могут понадобиться поддержке — не чистите «на всякий».
+4. Аудит крупных файлов может на часы загрузить диск.
+5. Частичные ошибки (код 1) часто означают просто locked-файлы — смотрите лог.
+6. Повторный запуск безопасен (скрипты идемпотентны), но Mutex не даст
+   запустить два одинаковых скрипта параллельно.
+7. Старая папка Scripts\ в корне проекта — архив; актуальные файлы в ServerCleanup\.
+
+================================================================================
+БЫСТРЫЕ ПРИМЕРЫ
+================================================================================
+
+Предпросмотр Temp:
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\clear_windows_temp_all_user_os.ps1 -WhatIf
+
+Кэш Chrome без закрытия браузеров:
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\clear_cache_chrome.ps1 -SkipActiveSessions -WhatIf
+
+Очередь печати (осознанно):
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\clear_print_spooler.ps1 -Force
+
+AppX preview на Win10/11:
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\remove_optional_windows_apps.ps1

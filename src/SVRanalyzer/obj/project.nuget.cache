@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "dgSpecHash": "Pntkb6VAsuA=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\PortallPro\\Documents\\SVRanalyzer\\src\\SVRanalyzer\\SVRanalyzer.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\microsoft.net.illink.tasks\\8.0.29\\microsoft.net.illink.tasks.8.0.29.nupkg.sha512",
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\system.codedom\\8.0.0\\system.codedom.8.0.0.nupkg.sha512",
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\system.management\\8.0.0\\system.management.8.0.0.nupkg.sha512",
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\microsoft.netcore.app.runtime.win-x64\\8.0.29\\microsoft.netcore.app.runtime.win-x64.8.0.29.nupkg.sha512",
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\microsoft.windowsdesktop.app.runtime.win-x64\\8.0.29\\microsoft.windowsdesktop.app.runtime.win-x64.8.0.29.nupkg.sha512",
+    "C:\\Users\\PortallPro\\AppData\\Local\\Temp\\cursor-sandbox-cache\\0b3d7faf04f202d2967a1eabb3374a96\\nuget\\microsoft.aspnetcore.app.runtime.win-x64\\8.0.29\\microsoft.aspnetcore.app.runtime.win-x64.8.0.29.nupkg.sha512"
+  ],
+  "logs": []
+}
