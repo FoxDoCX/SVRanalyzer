@@ -11,8 +11,11 @@
     <RootNamespace>SVRanalyzer</RootNamespace>
     <Version>1.0.0</Version>
     <Product>SVRanalyzer</Product>
+    <Authors>FoxDoC</Authors>
+    <Company>FoxDoC</Company>
+    <Copyright>Copyright © FoxDoC</Copyright>
     <Description>Портативная очистка и аудит Windows Server</Description>
-    <ApplicationIcon />
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -23,6 +26,11 @@
 
   <ItemGroup>
     <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
   <ItemGroup>

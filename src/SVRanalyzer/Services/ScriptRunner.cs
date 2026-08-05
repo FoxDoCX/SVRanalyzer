@@ -53,8 +53,8 @@ public sealed class ScriptRunner
 
     public async Task<IReadOnlyList<ScriptRunResult>> RunSequentialAsync(
         string scriptsDirectory,
-        IEnumerable<(string ScriptFileName, string[] Args)> jobs,
-        IProgress<string>? progress = null,
+        IReadOnlyList<(string ScriptFileName, string[] Args)> jobs,
+        IProgress<(int Current, int Total, string ScriptFileName)>? progress = null,
         CancellationToken externalToken = default)
     {
         var results = new List<ScriptRunResult>();
@@ -66,9 +66,11 @@ public sealed class ScriptRunner
         }
 
         var token = _cts!.Token;
+        var total = jobs.Count;
 
-        foreach (var job in jobs)
+        for (var i = 0; i < jobs.Count; i++)
         {
+            var job = jobs[i];
             token.ThrowIfCancellationRequested();
             var scriptPath = Path.Combine(scriptsDirectory, job.ScriptFileName);
             if (!File.Exists(scriptPath))
@@ -81,11 +83,12 @@ public sealed class ScriptRunner
                     ExitCode = 2,
                     Output = msg
                 });
+                progress?.Report((i + 1, total, job.ScriptFileName));
                 continue;
             }
 
-            StatusChanged?.Invoke($"Выполняется: {job.ScriptFileName}");
-            progress?.Report(job.ScriptFileName);
+            StatusChanged?.Invoke($"Задача {i + 1} из {total}: {job.ScriptFileName}");
+            progress?.Report((i + 1, total, job.ScriptFileName));
             var result = await RunOneAsync(scriptPath, job.Args, token).ConfigureAwait(false);
             results.Add(result);
 

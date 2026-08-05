@@ -1,0 +1,29 @@
+# Build
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.log
+
+# Published outputs (release artifacts — attach via GitHub Releases)
+dist/
+dist_fluent/
+dist.rar
+*.rar
+*.zip
+
+# Design reference / scratch
+_design_ref/
+
+# Extracted runtime scripts next to published exe (regenerated on start)
+**/Scripts/*.ps1
+**/Scripts/*.psm1
+!ServerCleanup/**
+
+# Local settings / junk
+**/settings.json
+dist/_help_*.txt
+
+_release_SVRanalyzer.exe
+
